@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>RETRO ARCADE LAB — Sala Giochi</title>
+<style>
+  :root {
+    --notte: #0b0420; --fragola: #ff2a6d; --ciano: #05d9e8; --limone: #ffe74c;
+    --viola: #9b5de5; --menta: #3ddc97; --arancio: #ff9e00; --rosa: #f15bb5;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; }
+  body {
+    background:
+      linear-gradient(180deg, #0b0420 0%, #1a0838 55%, #3a0b4a 100%) fixed;
+    color: #fff;
+    font-family: "Courier New", Consolas, monospace;
+    overflow-x: hidden;
+  }
+  /* griglia "synthwave" sul fondo */
+  body::before {
+    content: ""; position: fixed; left: -50%; right: -50%; bottom: -10%; height: 55vh;
+    background:
+      repeating-linear-gradient(90deg, rgba(255,42,109,.45) 0 2px, transparent 2px 60px),
+      repeating-linear-gradient(0deg, rgba(255,42,109,.45) 0 2px, transparent 2px 40px);
+    transform: perspective(300px) rotateX(60deg);
+    transform-origin: bottom; z-index: -1;
+    animation: corri 2s linear infinite;
+    mask-image: linear-gradient(to top, #000 30%, transparent);
+    -webkit-mask-image: linear-gradient(to top, #000 30%, transparent);
+  }
+  @keyframes corri { to { background-position: 0 40px, 0 40px; } }
+  /* linee di scansione CRT */
+  body::after {
+    content: ""; position: fixed; inset: 0; pointer-events: none;
+    background: repeating-linear-gradient(to bottom, transparent 0 2px, rgba(0,0,0,.25) 3px 4px);
+  }
+  header { text-align: center; padding: 40px 16px 10px; }
+  h1 {
+    margin: 0; font-size: clamp(34px, 7vw, 76px); letter-spacing: 6px; font-weight: 900;
+    color: var(--limone);
+    text-shadow: 3px 3px 0 var(--fragola), 6px 6px 0 var(--viola), 0 0 30px rgba(255,231,76,.6);
+    animation: luce 3s ease-in-out infinite;
+  }
+  @keyframes luce { 50% { filter: hue-rotate(40deg) brightness(1.15); } }
+  .sotto { color: var(--ciano); letter-spacing: 4px; margin-top: 14px; text-shadow: 0 0 10px var(--ciano); }
+  .moneta { color: var(--limone); margin-top: 10px; animation: lampo 1s steps(2) infinite; }
+  @keyframes lampo { 50% { opacity: 0; } }
+
+  h2 {
+    max-width: 1100px; margin: 34px auto 14px; padding: 0 20px;
+    font-size: 18px; letter-spacing: 4px; color: var(--rosa); text-shadow: 0 0 10px var(--rosa);
+  }
+  .griglia {
+    max-width: 1100px; margin: 0 auto; padding: 0 20px;
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 22px;
+  }
+  .carta {
+    --c: var(--ciano);
+    position: relative; display: block; text-decoration: none; color: #fff;
+    background: rgba(11,4,32,.85); border: 3px solid var(--c); border-radius: 6px;
+    padding: 18px 18px 16px; min-height: 190px;
+    box-shadow: 0 0 0 3px #000, 0 0 18px color-mix(in srgb, var(--c) 50%, transparent);
+    transition: transform .12s, box-shadow .12s; outline: none; cursor: pointer;
+  }
+  .carta:hover, .carta:focus, .carta.sel {
+    transform: translateY(-6px) scale(1.03);
+    box-shadow: 0 0 0 3px #000, 0 0 34px var(--c), inset 0 0 20px color-mix(in srgb, var(--c) 35%, transparent);
+  }
+  .carta.sel::before {
+    content: "▶"; position: absolute; left: -26px; top: 50%; transform: translateY(-50%);
+    color: var(--limone); font-size: 20px; animation: lampo .6s steps(2) infinite;
+  }
+  .etichetta {
+    display: inline-block; background: var(--c); color: #000; font-weight: 900;
+    padding: 2px 8px; font-size: 12px; letter-spacing: 2px; margin-bottom: 12px;
+  }
+  .carta h3 { margin: 0 0 6px; font-size: 22px; letter-spacing: 2px; color: var(--c); text-shadow: 0 0 8px var(--c); }
+  .genere { color: #a8a8d0; font-size: 13px; margin-bottom: 10px; }
+  .desc { font-size: 14px; line-height: 1.45; }
+  .record { position: absolute; right: 14px; bottom: 10px; color: var(--limone); font-size: 13px; }
+  .nuovo { border-style: dashed; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; }
+  .nuovo .piu { font-size: 54px; line-height: 1; color: var(--menta); text-shadow: 0 0 14px var(--menta); }
+  .nuovo p { font-size: 14px; line-height: 1.5; margin: 10px 0 0; }
+  code { color: var(--limone); }
+
+  footer { text-align: center; padding: 40px 16px 60px; color: #a8a8d0; font-size: 13px; line-height: 1.8; }
+  kbd {
+    display: inline-block; background: #1a0838; border: 2px solid var(--viola); border-bottom-width: 4px;
+    padding: 0 6px; border-radius: 4px; color: #fff; font-family: inherit;
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>RETRO ARCADE LAB</h1>
+  <div class="sotto">★ SALA GIOCHI '70 · '80 · '90 ★</div>
+  <div class="moneta">INSERISCI UN GETTONE</div>
+</header>
+
+<h2>▸ I NOSTRI GIOCHI</h2>
+<div class="griglia" id="giochi"></div>
+
+<h2>▸ ATTREZZI DA LABORATORIO</h2>
+<div class="griglia" id="attrezzi">
+  <a class="carta" style="--c: var(--rosa)" href="tools/sprite-editor.html">
+    <span class="etichetta">ATTREZZO</span>
+    <h3>EDITOR SPRITE</h3>
+    <div class="genere">Pixel art a portata di clic</div>
+    <div class="desc">Disegna personaggi e nemici pixel per pixel, poi copia il codice e incollalo a Claude.</div>
+  </a>
+  <a class="carta" style="--c: var(--menta)" href="tools/sound-lab.html">
+    <span class="etichetta">ATTREZZO</span>
+    <h3>LAB SUONI</h3>
+    <div class="genere">Bip, bop e jingle</div>
+    <div class="desc">Ascolta gli effetti sonori del motore e componi piccole melodie chiptune.</div>
+  </a>
+</div>
+
+<footer>
+  Muoviti con <kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd> · gioca con <kbd>INVIO</kbd><br>
+  Nei giochi: <kbd>Z</kbd> azione · <kbd>X</kbd> secondaria · <kbd>P</kbd> pausa · <kbd>M</kbd> audio · <kbd>C</kbd> effetto CRT
+</footer>
+
+<script src="games/registry.js"></script>
+<script>
+  const COLORI_EPOCA = { '70': '#33ff66', '80': '#ff2a6d', '90': '#feae34' };
+  const box = document.getElementById('giochi');
+
+  function record(id) {
+    try { return JSON.parse(localStorage.getItem('retro:hi:' + id)) || 0; } catch (e) { return 0; }
+  }
+  function esc(s) { const d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
+
+  (window.GAMES || []).forEach(g => {
+    const a = document.createElement('a');
+    a.className = 'carta';
+    a.href = 'games/' + g.id + '/index.html';
+    a.style.setProperty('--c', g.colore || COLORI_EPOCA[g.epoca] || '#05d9e8');
+    a.innerHTML =
+      '<span class="etichetta">ANNI \'' + esc(g.epoca) + '</span>' +
+      '<h3>' + esc(g.titolo.toUpperCase()) + '</h3>' +
+      '<div class="genere">' + esc(g.genere) + '</div>' +
+      '<div class="desc">' + esc(g.descrizione) + '</div>' +
+      '<div class="record">REC ' + record(g.id) + '</div>';
+    box.appendChild(a);
+  });
+
+  // carta "nuovo gioco"
+  const nuovo = document.createElement('div');
+  nuovo.className = 'carta nuovo';
+  nuovo.tabIndex = 0;
+  nuovo.style.setProperty('--c', 'var(--menta)');
+  nuovo.innerHTML = '<div class="piu">+</div><h3>NUOVO GIOCO</h3>' +
+    '<p>Scrivi a Claude:<br><code>"Creiamo un gioco anni \'80 dove…"</code></p>';
+  box.appendChild(nuovo);
+
+  // navigazione da tastiera tra le carte
+  const carte = () => Array.from(document.querySelectorAll('.carta'));
+  let sel = 0;
+  function evidenzia(i) {
+    const c = carte();
+    sel = (i + c.length) % c.length;
+    c.forEach((el, j) => el.classList.toggle('sel', j === sel));
+    c[sel].focus({ preventScroll: true });
+    c[sel].scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }
+  function colonne() {
+    const c = carte();
+    const top = c[0].offsetTop;
+    return Math.max(1, c.filter(el => el.offsetTop === top).length);
+  }
+  addEventListener('keydown', e => {
+    if (e.key === 'ArrowRight') { evidenzia(sel + 1); e.preventDefault(); }
+    if (e.key === 'ArrowLeft') { evidenzia(sel - 1); e.preventDefault(); }
+    if (e.key === 'ArrowDown') { evidenzia(sel + colonne()); e.preventDefault(); }
+    if (e.key === 'ArrowUp') { evidenzia(sel - colonne()); e.preventDefault(); }
+    if (e.key === 'Enter') { const c = carte()[sel]; if (c && c.href) location.href = c.href; }
+  });
+  carte().forEach((el, i) => el.addEventListener('mouseenter', () => { sel = i; carte().forEach((x, j) => x.classList.toggle('sel', j === i)); }));
+  evidenzia(0);
+</script>
+</body>
+</html>

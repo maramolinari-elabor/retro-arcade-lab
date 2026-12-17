@@ -1,0 +1,638 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>SCIAME STELLARE</title>
+</head>
+<body>
+<script src="../../engine/retro.js"></script>
+<script>
+// =====================================================================
+//  SCIAME STELLARE — sparatutto spaziale anni '80 (gioco originale)
+//  Pilota la navicella LUCCIOLA e respingi lo sciame di meduse,
+//  occhioni alati e regine di cristallo che si tuffano verso di te!
+// =====================================================================
+
+// --- MANOPOLE: cambia questi numeri per modificare il gioco -----------
+const MANOPOLE = {
+  vite: 3,                      // vite all'inizio
+  velocitaNave: 115,            // velocità della tua navicella
+  velocitaSparo: 270,           // velocità dei tuoi colpi
+  maxColpi: 2,                  // quanti colpi puoi avere a schermo insieme
+  pausaTuffi: 2.2,              // secondi tra un tuffo nemico e l'altro (ondata 1)
+  velocitaTuffo: 85,            // velocità dei nemici in picchiata
+  velocitaProiettiliNemici: 95, // velocità dei proiettili nemici
+  probCristallo: 0.08,          // probabilità che un nemico lasci un cristallo (0-1)
+  durataDoppioSparo: 10,        // secondi di doppio sparo dopo il cristallo
+  vitaExtraOgni: 5000,          // punti per guadagnare una vita in più
+  passiDelloSciame: true,       // il "battito" di sottofondo dello sciame
+  // ondata bonus
+  ondataBonusOgni: 3,           // ogni quante ondate arriva l'ondata bonus
+  farfallePerStormo: 8,         // farfalle in ogni stormo (gli stormi sono 5)
+  velocitaFarfalle: 1,          // 1 = normale, 1.5 = più veloci, 0.7 = più lente
+  puntiFarfalla: 100,           // punti per ogni farfalla colpita
+  premioPerfetto: 10000,        // premio se le colpisci tutte!
+};
+
+// --- SPRITE (palette neon80: 2 fragola, 3 arancio, 4 limone, 5 menta,
+//     6 ciano, 7 blu, 8 viola, 9 rosa, 1 bianco, f nero) ---------------
+const NAVE = [
+  '....6....',
+  '...616...',
+  '...666...',
+  '.2.676.2.',
+  '.2767672.',
+  '277777772',
+  '27.4.4.72',
+  '...3.3...',
+];
+const MEDUSA_1 = [
+  '..9999..',
+  '.999999.',
+  '99f99f99',
+  '99999999',
+  '.9.99.9.',
+  '9..99..9',
+  '.9.9..9.',
+];
+const MEDUSA_2 = [
+  '..9999..',
+  '.999999.',
+  '99f99f99',
+  '99999999',
+  '.9.99.9.',
+  '.9.99.9.',
+  '9..9.9..',
+];
+const OCCHIONE_1 = [
+  '4......4',
+  '44.11.44',
+  '.411114.',
+  '..1771..',
+  '..1771..',
+  '...11...',
+];
+const OCCHIONE_2 = [
+  '........',
+  '...11...',
+  '.411114.',
+  '44177144',
+  '4.1771.4',
+  '...11...',
+];
+const REGINA_1 = [
+  '.5..55..5.',
+  '.55.55.55.',
+  '..555555..',
+  '.55f55f55.',
+  '5555555555',
+  '.5.5555.5.',
+  '5..5..5..5',
+  '..5....5..',
+];
+const REGINA_2 = [
+  '5...55...5',
+  '.55.55.55.',
+  '..555555..',
+  '.55f55f55.',
+  '5555555555',
+  '.5.5555.5.',
+  '.5.5..5.5.',
+  '.5......5.',
+];
+// la regina colpita una volta diventa viola
+const REGINA_FERITA = REGINA_1.map(r => r.replace(/5/g, '8'));
+const CRISTALLO = [
+  '..6..',
+  '.666.',
+  '66166',
+  '.666.',
+  '..6..',
+];
+
+// farfalla cosmica dell'ondata bonus: il '9' delle ali cambia colore per ogni stormo
+const FARFALLA_1 = [
+  '99.....99',
+  '999.1.999',
+  '994919499',
+  '.9991999.',
+  '.9991999.',
+  '994.1.499',
+  '99.....99',
+];
+const FARFALLA_2 = [
+  '.........',
+  '.99.1.99.',
+  '.9491949.',
+  '..99199..',
+  '..99199..',
+  '.94.1.49.',
+  '.........',
+];
+const COLORI_STORMI = [9, 6, 3, 5, 2];
+const FARFALLE = COLORI_STORMI.map(c => [FARFALLA_1, FARFALLA_2].map(f => f.map(r => r.replace(/9/g, c.toString(16)))));
+
+// traiettorie degli stormi: u = secondi di volo, i = numero della farfalla
+const TRAIETTORIE = [
+  (u, i) => ({ x: -18 + u * 85, y: 60 + Math.sin(u * 3) * 32 }),                       // onda da sinistra
+  (u, i) => ({ x: W + 2 - u * 85, y: 115 + Math.sin(u * 3) * 32 }),                    // onda da destra
+  (u, i) => ({ x: W / 2 - 9 + Math.sin(u * 2.2) * 85, y: -20 + u * 48 }),              // zig-zag dall'alto
+  (u, i) => ({ x: W / 2 - 9 + Math.sin(u * 1.6) * 90, y: H + 10 - u * 45 + Math.sin(u * 3.2) * 20 }), // otto che sale
+  (u, i) => (i % 2 === 0 ? { x: -18 + u * 80, y: 40 + u * 30 } : { x: W + 2 - u * 80, y: 40 + u * 30 }), // incrocio
+];
+
+// tipi di nemico: punti in formazione / punti in picchiata
+const TIPI = {
+  medusa:   { frames: [MEDUSA_1, MEDUSA_2],     vite: 1, punti: 50,  puntiTuffo: 100, colori: [9, 2, 1] },
+  occhione: { frames: [OCCHIONE_1, OCCHIONE_2], vite: 1, punti: 80,  puntiTuffo: 160, colori: [4, 1, 7] },
+  regina:   { frames: [REGINA_1, REGINA_2],     vite: 2, punti: 150, puntiTuffo: 400, colori: [5, 6, 8, 1] },
+};
+
+R.init({ width: 224, height: 288, palette: 'neon80', id: 'sciame-stellare', title: 'SCIAME STELLARE' });
+const W = R.W, H = R.H;
+
+// --- SUONI PERSONALIZZATI ---------------------------------------------
+const suono = {
+  sparo()   { R.tone(1400, 0.08, 'square', 300, 0.15); },
+  boom()    { R.noise(0.22, 0.45, 5000, 300); R.tone(500, 0.12, 'square', 120, 0.18); },
+  ferita()  { R.tone(300, 0.12, 'square', 700, 0.3); },
+  tuffo()   { R.tone(1000, 0.55, 'triangle', 180, 0.14); },
+  passo(a)  { R.tone(a ? 110 : 82, 0.09, 'triangle', 0, 0.3); },
+  vita()    { R.tune('C6 E6 G6 C7 G6 C7', 14); },
+};
+
+// --- STELLE DI SFONDO (con effetto "salto nell'iperspazio") -----------
+const stelle = [];
+for (let i = 0; i < 90; i++) stelle.push({ x: R.rnd(W), y: R.rnd(H), v: R.rnd(10, 60), c: R.pick([1, 1, 6, 9, 4, 12, 13, 5]) });
+let warp = 1;
+function aggiornaStelle(dt) {
+  for (const s of stelle) {
+    s.y += s.v * dt * warp;
+    if (s.y > H) { s.y -= H + 12; s.x = R.rnd(W); }
+  }
+}
+function disegnaStelle() {
+  for (const s of stelle) {
+    if (warp > 2) R.rect(s.x, s.y, 1, Math.min(14, s.v * warp / 35), s.c);
+    else if ((Math.floor(s.x * 7) + R.frame) % 70 < 60) R.pix(s.x, s.y, s.v > 40 ? s.c : 12);
+  }
+}
+
+// --- SCENA: TITOLO ----------------------------------------------------
+const titolo = R.makeTitle({
+  title: 'SCIAME STELLARE',
+  subtitle: 'DIFENDI LA GALASSIA!',
+  controls: ['FRECCE: MUOVI    Z: SPARA', 'CRISTALLO = DOPPIO SPARO', 'OGNI 3 ONDATE: ONDATA BONUS!', 'P: PAUSA  M: AUDIO  C: CRT'],
+  enter() { warp = 1; },
+  drawExtra() {
+    const f = Math.floor(R.t * 3) % 2;
+    const righe = [
+      [TIPI.medusa.frames[f], '50   IN PICCHIATA 100', 9],
+      [TIPI.occhione.frames[f], '80   IN PICCHIATA 160', 4],
+      [TIPI.regina.frames[f], '150  IN PICCHIATA 400', 5],
+    ];
+    righe.forEach(([spr, testo, c], i) => {
+      R.sprite(spr, 30, 99 + i * 19, { scale: 2 });
+      R.text('= ' + testo, 58, 104 + i * 19, c);
+    });
+    R.sprite(NAVE, W / 2 - 9, 214 + Math.sin(R.t * 3) * 2, { scale: 2 });
+  },
+  onStart: () => R.go(partita),
+});
+
+// --- STATO DELLA PARTITA ----------------------------------------------
+let nave, colpi, nemici, proiettili, cristalli, scritte;
+let punti, vite, ondata, stato, timerStato, timerTuffo, doppio, prossimaVita;
+let messaggio, timerPasso, passoAlterno, totaleOndata, sparati, centrati;
+let farfalle = [], stormiLanciati, timerStormo, farfalleColpite, farfalleTotali, colpitePerStormo = [];
+
+// posizione del "posto" di un nemico nella formazione (che ondeggia)
+function posto(n) {
+  const largh = 7 * 24;
+  const onda = Math.sin(R.t * 0.9) * 18;
+  return {
+    x: W / 2 - largh / 2 + n.col * 24 - n.w / 2 + onda,
+    y: 44 + n.riga * 20 - n.h / 2 + Math.sin(R.t * 2 + n.col * 0.6) * 1.5,
+  };
+}
+
+function creaOndata() {
+  nemici = [];
+  if (ondata % MANOPOLE.ondataBonusOgni === 0) { creaOndataBonus(); return; }
+  const righe = [
+    ['regina', [2, 3, 4, 5]],
+    ['occhione', [0, 1, 2, 3, 4, 5, 6, 7]],
+    ['medusa', [0, 1, 2, 3, 4, 5, 6, 7]],
+    ['medusa', [0, 1, 2, 3, 4, 5, 6, 7]],
+  ];
+  righe.forEach(([tipo, colonne], riga) => {
+    colonne.forEach((col, ordine) => {
+      const T = TIPI[tipo];
+      const dim = R.spriteSize(T.frames[0], 2);
+      const daSinistra = (ordine + riga) % 2 === 0;
+      nemici.push({
+        tipo, T, riga, col, w: dim.w, h: dim.h, x: -50, y: -50,
+        vite: T.vite, stato: 'entra', k: 0,
+        ritardo: riga * 0.7 + ordine * 0.09,
+        p0: { x: daSinistra ? -20 : W + 20, y: 150 + riga * 8 },
+        p1: { x: W / 2 + (daSinistra ? -50 : 50), y: 215 },
+      });
+    });
+  });
+  totaleOndata = nemici.length;
+  timerTuffo = 4;
+  messaggio = { testo: 'ONDATA ' + ondata, tempo: 2 };
+}
+
+const partita = {
+  enter() {
+    nave = { x: W / 2 - 9, y: H - 30, w: 18, h: 16, viva: true, inv: 1.5 };
+    colpi = []; proiettili = []; cristalli = []; scritte = [];
+    punti = 0; vite = MANOPOLE.vite; ondata = 1; doppio = 0;
+    prossimaVita = MANOPOLE.vitaExtraOgni;
+    stato = 'gioco'; timerStato = 0; timerPasso = 0; passoAlterno = false;
+    sparati = 0; centrati = 0; warp = 1;
+    creaOndata();
+    R.tune('E5 G5 B5 E6 - D6 B5 G5 A5 B5 E6', 10);
+  },
+
+  update(dt) {
+    aggiornaStelle(dt);
+    warp += ((stato === 'ondataFinita' ? 9 : 1) - warp) * dt * 3;
+    if (messaggio.tempo > 0) messaggio.tempo -= dt;
+    if (doppio > 0) doppio -= dt;
+
+    aggiornaNave(dt);
+    aggiornaNemici(dt);
+    aggiornaColpi(dt);
+    aggiornaProiettili(dt);
+    aggiornaCristalli(dt);
+    for (const s of scritte) { s.y -= 20 * dt; s.t -= dt; }
+    scritte = scritte.filter(s => s.t > 0);
+
+    // battito dello sciame: più veloce quando restano pochi nemici
+    if (MANOPOLE.passiDelloSciame && stato === 'gioco' && nemici.length) {
+      timerPasso -= dt;
+      if (timerPasso <= 0) {
+        timerPasso = 0.22 + 0.4 * (nemici.length / totaleOndata);
+        passoAlterno = !passoAlterno;
+        suono.passo(passoAlterno);
+      }
+    }
+
+    // macchina degli stati
+    if (stato === 'gioco' && nemici.length === 0) {
+      const bonus = 500 * ondata;
+      aggiungiPunti(bonus);
+      messaggio = { testo: 'ONDATA SUPERATA!', sotto: 'BONUS ' + bonus, tempo: 3 };
+      R.tune('C5 E5 G5 C6 - G5 C6 E6', 12);
+      stato = 'ondataFinita'; timerStato = 3.2;
+      proiettili = [];
+    } else if (stato === 'bonus') {
+      aggiornaBonus(dt);
+    } else if (stato === 'ondataFinita') {
+      timerStato -= dt;
+      if (timerStato <= 0) { ondata++; stato = 'gioco'; creaOndata(); }
+    } else if (stato === 'morto') {
+      timerStato -= dt;
+      if (timerStato <= 0) {
+        if (vite <= 0) { R.go(fine); return; }
+        nave.viva = true; nave.inv = 2.5; nave.x = W / 2 - 9;
+        proiettili = [];
+        stato = 'gioco';
+      }
+    }
+  },
+
+  draw() {
+    R.cls(0);
+    // piccola nebulosa colorata sullo sfondo
+    R.circ(40, 200, 26, 11);
+    R.circ(52, 192, 12, 8);
+    R.circ(190, 150, 9, 11);
+    disegnaStelle();
+
+    // nemici
+    for (const n of nemici) {
+      if (n.stato === 'entra' && n.ritardo > 0) continue;
+      const f = Math.floor(R.t * 4 + n.col) % 2;
+      const spr = n.tipo === 'regina' && n.vite < 2 ? REGINA_FERITA : n.T.frames[f];
+      R.sprite(spr, n.x, n.y, { scale: 2 });
+    }
+    // farfalle dell'ondata bonus
+    for (const f of farfalle) {
+      if (f.u < 0) continue;
+      R.sprite(FARFALLE[f.stormo][Math.floor(R.t * 8 + f.i) % 2], f.x, f.y, { scale: 2 });
+    }
+    // cristalli
+    for (const c of cristalli) {
+      R.sprite(CRISTALLO, c.x, c.y, { scale: 2 });
+      if (R.blink(8)) R.rectb(c.x - 2, c.y - 2, c.w + 4, c.h + 4, R.rainbow());
+    }
+    // colpi del giocatore
+    for (const c of colpi) { R.rect(c.x, c.y, 2, 6, 4); R.rect(c.x, c.y + 6, 2, 2, 3); }
+    // proiettili nemici
+    for (const p of proiettili) R.rect(p.x, p.y, 2, 5, R.frame % 6 < 3 ? 2 : 9);
+
+    // navicella
+    if (nave.viva && (nave.inv <= 0 || R.blink(12))) {
+      R.sprite(NAVE, nave.x, nave.y, { scale: 2 });
+      const fiamma = R.frame % 4 < 2;
+      R.rect(nave.x + 6, nave.y + 16, 2, fiamma ? 3 : 5, fiamma ? 3 : 4);
+      R.rect(nave.x + 10, nave.y + 16, 2, fiamma ? 5 : 3, fiamma ? 4 : 3);
+    }
+
+    // punti che volano
+    for (const s of scritte) R.text(s.testo, s.x, s.y, R.rainbow(), { align: 'center', shadow: 15 });
+
+    // HUD
+    R.text('PUNTI', 4, 3, 2);
+    R.text(String(punti), 4, 10, 1);
+    R.text('RECORD', W / 2, 3, 2, { align: 'center' });
+    R.text(String(Math.max(punti, R.hiscore())), W / 2, 10, 1, { align: 'center' });
+    R.text('ONDATA', W - 4, 3, 2, { align: 'right' });
+    R.text(String(ondata), W - 4, 10, 1, { align: 'right' });
+    if (stato === 'bonus') {
+      R.text('BONUS', W - 4, 18, R.rainbow(), { align: 'right' });
+      R.text('COLPITE ' + farfalleColpite + '/' + farfalleTotali, W / 2, 20, 4, { align: 'center', shadow: 15 });
+    }
+    for (let i = 0; i < Math.min(vite - (nave.viva ? 1 : 0), 6); i++) R.sprite(NAVE, 4 + i * 12, H - 10);
+    if (doppio > 0) {
+      R.text('DOPPIO', W - 4, H - 16, R.rainbow(), { align: 'right' });
+      R.rect(W - 44, H - 8, 40 * (doppio / MANOPOLE.durataDoppioSparo), 3, 6);
+    }
+
+    if (messaggio.tempo > 0) {
+      R.text(messaggio.testo, W / 2, 140, R.rainbow(), { scale: 2, align: 'center', shadow: 15 });
+      if (messaggio.sotto) R.text(messaggio.sotto, W / 2, 160, 4, { align: 'center', shadow: 15 });
+    }
+  },
+};
+
+// --- NAVICELLA --------------------------------------------------------
+function aggiornaNave(dt) {
+  if (!nave.viva) return;
+  if (nave.inv > 0) nave.inv -= dt;
+  if (R.down('left')) nave.x -= MANOPOLE.velocitaNave * dt;
+  if (R.down('right')) nave.x += MANOPOLE.velocitaNave * dt;
+  nave.x = R.clamp(nave.x, 4, W - nave.w - 4);
+
+  const limite = MANOPOLE.maxColpi * (doppio > 0 ? 2 : 1);
+  if (R.pressed('a') && colpi.length < limite && stato !== 'ondataFinita') {
+    if (doppio > 0) {
+      colpi.push({ x: nave.x + 3, y: nave.y + 4, w: 2, h: 8 });
+      colpi.push({ x: nave.x + nave.w - 5, y: nave.y + 4, w: 2, h: 8 });
+    } else {
+      colpi.push({ x: nave.x + nave.w / 2 - 1, y: nave.y - 4, w: 2, h: 8 });
+    }
+    sparati++;
+    suono.sparo();
+  }
+}
+
+function muori() {
+  nave.viva = false;
+  vite--;
+  R.burst(nave.x + 9, nave.y + 8, [3, 4, 2, 1, 6], 50, 110);
+  R.burst(nave.x + 9, nave.y + 8, [9, 8], 20, 50);
+  R.sfx('explode');
+  R.shake(8);
+  stato = 'morto';
+  timerStato = 2.4;
+  if (vite <= 0) messaggio = { testo: 'GAME OVER', tempo: 3 };
+}
+
+// --- NEMICI -----------------------------------------------------------
+function aggiornaNemici(dt) {
+  // lancio dei tuffi
+  if (stato === 'gioco') {
+    timerTuffo -= dt;
+    if (timerTuffo <= 0) {
+      const base = Math.max(0.5, MANOPOLE.pausaTuffi - (ondata - 1) * 0.2);
+      timerTuffo = base * R.rnd(0.7, 1.3) * (nemici.length <= 6 ? 0.5 : 1);
+      lanciaTuffo();
+    }
+  }
+
+  const zonaNave = { x: nave.x + 4, y: nave.y + 4, w: 10, h: 10 };
+  for (const n of nemici) {
+    if (n.stato === 'entra') {
+      n.ritardo -= dt;
+      if (n.ritardo > 0) continue;
+      n.k = Math.min(1, n.k + dt / 1.5);
+      const p2 = posto(n), k = n.k, a = (1 - k) * (1 - k), b = 2 * (1 - k) * k, c = k * k;
+      n.x = a * n.p0.x + b * n.p1.x + c * p2.x;
+      n.y = a * n.p0.y + b * n.p1.y + c * p2.y;
+      if (n.k >= 1) n.stato = 'fila';
+    } else if (n.stato === 'fila') {
+      const p = posto(n); n.x = p.x; n.y = p.y;
+    } else if (n.stato === 'tuffo') {
+      n.tt += dt;
+      const vel = MANOPOLE.velocitaTuffo + (ondata - 1) * 8;
+      n.y += vel * dt * (n.tt < 0.35 ? -0.8 : 1); // piccolo "saltello" prima della picchiata
+      n.x += Math.sin(n.tt * 3 + n.fase) * 75 * dt + (nave.x - n.x) * 0.6 * n.mira * dt;
+      if (n.spari > 0 && n.y > n.prossimoSparo && n.y < H - 70 && stato === 'gioco') {
+        n.spari--;
+        n.prossimoSparo += R.rnd(25, 45);
+        const vp = MANOPOLE.velocitaProiettiliNemici + (ondata - 1) * 6;
+        proiettili.push({ x: n.x + n.w / 2, y: n.y + n.h, w: 2, h: 5, vx: R.clamp((nave.x + 9 - n.x - n.w / 2) * 0.35, -40, 40), vy: vp });
+      }
+      if (n.y > H + 10) { n.y = -20; n.x = posto(n).x; n.stato = 'rientra'; }
+    } else if (n.stato === 'rientra') {
+      const p = posto(n), dx = p.x - n.x, dy = p.y - n.y, d = Math.hypot(dx, dy);
+      if (d < 3) n.stato = 'fila';
+      else { n.x += dx / d * 110 * dt; n.y += dy / d * 110 * dt; }
+    }
+    // scontro con la navicella
+    if (nave.viva && nave.inv <= 0 && (n.stato === 'tuffo' || n.stato === 'rientra') && R.overlap(n, zonaNave)) {
+      n.vite = 1;
+      colpisci(n);
+      muori();
+    }
+  }
+  nemici = nemici.filter(n => !n.morto);
+}
+
+function lanciaTuffo() {
+  const inFila = nemici.filter(n => n.stato === 'fila');
+  if (!inFila.length) return;
+  const capo = R.pick(inFila);
+  avviaTuffo(capo);
+  // la regina scende con una scorta di occhioni
+  if (capo.tipo === 'regina') {
+    inFila.filter(n => n.tipo === 'occhione' && Math.abs(n.col - capo.col) <= 1).slice(0, 2).forEach(avviaTuffo);
+  }
+  suono.tuffo();
+}
+
+function avviaTuffo(n) {
+  n.stato = 'tuffo';
+  n.tt = 0;
+  n.fase = R.rnd(0, 6);
+  n.mira = R.rnd(0.4, 1);
+  n.spari = R.rndi(1, 1 + Math.min(3, ondata));
+  n.prossimoSparo = n.y + R.rnd(30, 60);
+}
+
+function colpisci(n) {
+  n.vite--;
+  const cx = n.x + n.w / 2, cy = n.y + n.h / 2;
+  if (n.vite > 0) { suono.ferita(); R.burst(cx, cy, [8, 1], 8, 40); return; }
+  n.morto = true;
+  const inPicchiata = n.stato === 'tuffo' || n.stato === 'rientra';
+  const p = inPicchiata ? n.T.puntiTuffo : n.T.punti;
+  aggiungiPunti(p);
+  if (inPicchiata || n.tipo === 'regina') scritte.push({ x: cx, y: cy - 6, testo: String(p), t: 0.9 });
+  R.burst(cx, cy, n.T.colori, n.tipo === 'regina' ? 34 : 20, n.tipo === 'regina' ? 100 : 75);
+  suono.boom();
+  R.shake(n.tipo === 'regina' ? 4 : 1.5);
+  if (Math.random() < MANOPOLE.probCristallo) cristalli.push({ x: cx - 5, y: cy - 5, w: 10, h: 10 });
+}
+
+function aggiungiPunti(p) {
+  punti += p;
+  if (punti >= prossimaVita) {
+    prossimaVita += MANOPOLE.vitaExtraOgni;
+    vite++;
+    suono.vita();
+    messaggio = { testo: 'VITA EXTRA!', tempo: 1.6 };
+  }
+}
+
+// --- COLPI, PROIETTILI, CRISTALLI -------------------------------------
+function aggiornaColpi(dt) {
+  for (const c of colpi) {
+    c.y -= MANOPOLE.velocitaSparo * dt;
+    for (const n of nemici) {
+      if (n.morto || (n.stato === 'entra' && n.ritardo > 0)) continue;
+      if (R.overlap(c, n)) { c.via = true; centrati++; colpisci(n); break; }
+    }
+    for (const f of farfalle) {
+      if (c.via || f.via || f.u < 0) continue;
+      if (R.overlap(c, f)) { c.via = true; centrati++; colpisciFarfalla(f); }
+    }
+  }
+  colpi = colpi.filter(c => !c.via && c.y > -10);
+}
+
+function aggiornaProiettili(dt) {
+  const zonaNave = { x: nave.x + 4, y: nave.y + 4, w: 10, h: 10 };
+  for (const p of proiettili) {
+    p.x += p.vx * dt; p.y += p.vy * dt;
+    if (nave.viva && nave.inv <= 0 && R.overlap(p, zonaNave)) { p.via = true; muori(); }
+  }
+  proiettili = proiettili.filter(p => !p.via && p.y < H + 10);
+}
+
+function aggiornaCristalli(dt) {
+  for (const c of cristalli) {
+    c.y += 45 * dt;
+    if (nave.viva && R.overlap(c, nave)) {
+      c.via = true;
+      doppio = MANOPOLE.durataDoppioSparo;
+      R.sfx('powerup');
+      R.burst(c.x + 5, c.y + 5, [6, 1, 5], 20, 70);
+      messaggio = { testo: 'DOPPIO SPARO!', tempo: 1.5 };
+    }
+  }
+  cristalli = cristalli.filter(c => !c.via && c.y < H + 10);
+}
+
+// --- ONDATA BONUS: stormi di farfalle cosmiche che non sparano ----------
+function creaOndataBonus() {
+  farfalle = [];
+  stormiLanciati = 0;
+  timerStormo = 1.6;
+  farfalleColpite = 0;
+  colpitePerStormo = TRAIETTORIE.map(() => 0);
+  farfalleTotali = TRAIETTORIE.length * MANOPOLE.farfallePerStormo;
+  totaleOndata = 1;
+  proiettili = [];
+  stato = 'bonus';
+  messaggio = { testo: 'ONDATA BONUS!', sotto: 'COLPISCI LE FARFALLE!', tempo: 2.2 };
+  R.tune('C5 E5 G5 C6 E6 G6 E6 C6', 14);
+}
+
+function aggiornaBonus(dt) {
+  // lancio di un nuovo stormo
+  timerStormo -= dt;
+  if (stormiLanciati < TRAIETTORIE.length && timerStormo <= 0) {
+    for (let i = 0; i < MANOPOLE.farfallePerStormo; i++) {
+      farfalle.push({ stormo: stormiLanciati, i, u: -i * 0.22, x: -50, y: -50, w: 18, h: 14 });
+    }
+    stormiLanciati++;
+    timerStormo = 2.4 / MANOPOLE.velocitaFarfalle;
+    R.tune(R.pick(['G5 C6 E6', 'E5 G5 B5', 'A5 C6 E6', 'F5 A5 C6']), 16, 'triangle');
+  }
+  // volo delle farfalle
+  for (const f of farfalle) {
+    f.u += dt * MANOPOLE.velocitaFarfalle;
+    if (f.u < 0) continue;
+    const p = TRAIETTORIE[f.stormo](f.u, f.i);
+    f.x = p.x; f.y = p.y;
+    if (f.u > 0.8 && (f.x < -30 || f.x > W + 30 || f.y < -40 || f.y > H + 30)) f.via = true;
+  }
+  farfalle = farfalle.filter(f => !f.via);
+
+  // fine dell'ondata bonus: tutti gli stormi sono passati
+  if (stormiLanciati === TRAIETTORIE.length && farfalle.length === 0) {
+    const perfetto = farfalleColpite === farfalleTotali;
+    if (perfetto) {
+      aggiungiPunti(MANOPOLE.premioPerfetto);
+      messaggio = { testo: 'PERFETTO!', sotto: 'PREMIO ' + MANOPOLE.premioPerfetto, tempo: 3.5 };
+      R.tune('C6 - C6 E6 G6 - E6 G6 C7', 12);
+    } else {
+      messaggio = { testo: 'COLPITE ' + farfalleColpite + '/' + farfalleTotali, sotto: 'PUNTI BONUS ' + farfalleColpite * MANOPOLE.puntiFarfalla, tempo: 3.5 };
+      R.tune('C5 E5 G5 C6', 10);
+    }
+    stato = 'ondataFinita';
+    timerStato = 3.8;
+  }
+}
+
+function colpisciFarfalla(f) {
+  f.via = true;
+  farfalleColpite++;
+  aggiungiPunti(MANOPOLE.puntiFarfalla);
+  const cx = f.x + 9, cy = f.y + 7;
+  R.burst(cx, cy, [COLORI_STORMI[f.stormo], 1, 4], 16, 60);
+  R.tone(1200 + farfalleColpite * 15, 0.08, 'square', 2400, 0.2); // nota sempre più alta!
+  scritte.push({ x: cx, y: cy - 6, testo: String(MANOPOLE.puntiFarfalla), t: 0.7 });
+  // stormo completo: tutte le farfalle di questo colore abbattute = premio extra
+  colpitePerStormo[f.stormo]++;
+  if (colpitePerStormo[f.stormo] === MANOPOLE.farfallePerStormo) {
+    aggiungiPunti(1000);
+    scritte.push({ x: cx, y: cy - 16, testo: 'STORMO! 1000', t: 1.2 });
+    R.sfx('coin');
+  }
+}
+
+// --- SCENA: GAME OVER -------------------------------------------------
+let nuovoRecord = false;
+const fine = {
+  pausable: false,
+  enter() { nuovoRecord = R.submitScore(punti); warp = 1; R.sfx('lose'); },
+  update(dt) {
+    aggiornaStelle(dt);
+    if (R.pressed('start')) R.go(partita);
+    if (R.pressed('b')) R.go(titolo);
+  },
+  draw() {
+    R.cls(0);
+    disegnaStelle();
+    R.text('GAME', W / 2, 50, 2, { scale: 6, align: 'center', shadow: 15 });
+    R.text('OVER', W / 2, 90, 2, { scale: 6, align: 'center', shadow: 15 });
+    R.text('PUNTI ' + punti, W / 2, 140, 1, { scale: 2, align: 'center' });
+    R.text('ONDATA RAGGIUNTA ' + ondata, W / 2, 162, 6, { align: 'center' });
+    const precisione = sparati ? Math.round(centrati / sparati * 100) : 0;
+    R.text('PRECISIONE ' + precisione + '%', W / 2, 174, 6, { align: 'center' });
+    if (nuovoRecord && R.blink(4)) R.text('NUOVO RECORD!', W / 2, 196, R.rainbow(), { scale: 2, align: 'center' });
+    R.text('INVIO: RIGIOCA', W / 2, 240, 13, { align: 'center' });
+    R.text('X: TITOLO', W / 2, 252, 13, { align: 'center' });
+  },
+};
+
+R.go(titolo);
+</script>
+</body>
+</html>

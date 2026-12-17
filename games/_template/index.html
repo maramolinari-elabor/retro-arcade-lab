@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>NOME GIOCO</title>
+</head>
+<body>
+<script src="../../engine/retro.js"></script>
+<script>
+// =====================================================================
+//  MODELLO DI GIOCO — copia questa cartella per iniziare un gioco nuovo
+// =====================================================================
+
+// --- MANOPOLE: cambia questi numeri per modificare il gioco -----------
+const MANOPOLE = {
+  velocita: 90,        // quanto corre il giocatore (pixel al secondo)
+  vite: 3,             // vite all'inizio della partita
+  coloreGiocatore: 6,  // colore dalla palette (0-15)
+};
+
+// --- SPRITE: disegnati a caratteri ('.' = trasparente, 0-f = colore) ---
+const EROE = [
+  '..66..',
+  '.6666.',
+  '661166',
+  '666666',
+  '.6..6.',
+  '66..66',
+];
+
+R.init({ width: 320, height: 180, palette: 'neon80', id: 'modello', title: 'NOME GIOCO' });
+
+// --- SCENA: TITOLO ----------------------------------------------------
+const titolo = R.makeTitle({
+  title: 'NOME GIOCO',
+  subtitle: 'UN GIOCO RETRO NUOVO DI ZECCA',
+  controls: ['FRECCE: MUOVI', 'Z: AZIONE', 'P: PAUSA'],
+  onStart: () => R.go(partita),
+});
+
+// --- SCENA: PARTITA ---------------------------------------------------
+let giocatore, punti, vite;
+const partita = {
+  enter() {
+    giocatore = { x: R.W / 2, y: R.H / 2, w: 12, h: 12 };
+    punti = 0;
+    vite = MANOPOLE.vite;
+  },
+  update(dt) {
+    if (R.down('left')) giocatore.x -= MANOPOLE.velocita * dt;
+    if (R.down('right')) giocatore.x += MANOPOLE.velocita * dt;
+    if (R.down('up')) giocatore.y -= MANOPOLE.velocita * dt;
+    if (R.down('down')) giocatore.y += MANOPOLE.velocita * dt;
+    giocatore.x = R.clamp(giocatore.x, 0, R.W - giocatore.w);
+    giocatore.y = R.clamp(giocatore.y, 12, R.H - giocatore.h);
+
+    if (R.pressed('a')) { R.sfx('coin'); R.burst(giocatore.x + 6, giocatore.y + 6, [4, 3, 2]); punti += 10; }
+    if (R.pressed('b')) { R.go(fine); }   // solo per provare il game over
+  },
+  draw() {
+    R.cls(0);
+    R.sprite(EROE, giocatore.x, giocatore.y, { scale: 2 });
+    R.text('PUNTI ' + punti, 4, 4, 1);
+    R.text('VITE ' + vite, R.W - 4, 4, 2, { align: 'right' });
+    R.text('Z: FAI SCINTILLE   X: GAME OVER', R.W / 2, R.H - 10, 12, { align: 'center' });
+  },
+};
+
+// --- SCENA: GAME OVER -------------------------------------------------
+let nuovoRecord = false;
+const fine = {
+  pausable: false,
+  enter() { nuovoRecord = R.submitScore(punti); R.sfx('lose'); },
+  update() { if (R.pressed('start')) R.go(titolo); },
+  draw() {
+    R.cls(0);
+    R.text('GAME OVER', R.W / 2, 50, 2, { scale: 4, align: 'center', shadow: 15 });
+    R.text('PUNTI ' + punti, R.W / 2, 90, 1, { scale: 2, align: 'center' });
+    if (nuovoRecord && R.blink(4)) R.text('NUOVO RECORD!', R.W / 2, 112, R.rainbow(), { scale: 2, align: 'center' });
+    R.text('INVIO: TORNA AL TITOLO', R.W / 2, 150, 13, { align: 'center' });
+  },
+};
+
+R.go(titolo);
+</script>
+</body>
+</html>

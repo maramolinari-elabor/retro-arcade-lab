@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>EDITOR SPRITE — Retro Arcade Lab</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; color: #fff;
+    background: radial-gradient(circle at 20% 0%, #3a0b4a, #0b0420 60%);
+    font-family: "Courier New", Consolas, monospace;
+  }
+  header { display: flex; align-items: center; gap: 18px; padding: 16px 24px; }
+  h1 { margin: 0; font-size: 28px; letter-spacing: 4px; color: #f15bb5; text-shadow: 3px 3px 0 #2b1b5a, 0 0 16px #f15bb5; }
+  a.torna { color: #05d9e8; text-decoration: none; }
+  main { display: flex; flex-wrap: wrap; gap: 24px; padding: 0 24px 30px; align-items: flex-start; }
+  .pannello { background: rgba(11,4,32,.85); border: 3px solid #9b5de5; border-radius: 6px; padding: 14px; box-shadow: 0 0 18px rgba(155,93,229,.4); }
+  .pannello h2 { margin: 0 0 10px; font-size: 14px; letter-spacing: 3px; color: #ffe74c; }
+  #tela { display: grid; gap: 1px; background: #2b1b5a; border: 2px solid #000; cursor: crosshair; user-select: none; touch-action: none; }
+  #tela div { background-color: transparent; }
+  #tela div.vuoto { background-image: linear-gradient(45deg, #1a1030 25%, transparent 25%, transparent 75%, #1a1030 75%), linear-gradient(45deg, #1a1030 25%, #241640 25%, #241640 75%, #1a1030 75%); background-size: 8px 8px; background-position: 0 0, 4px 4px; }
+  #colori { display: grid; grid-template-columns: repeat(4, 38px); gap: 6px; }
+  .col { width: 38px; height: 38px; border: 3px solid #000; border-radius: 4px; cursor: pointer; position: relative; font-size: 11px; color: #000; display: flex; align-items: flex-end; justify-content: flex-end; padding: 2px; font-weight: bold; }
+  .col.sel { outline: 3px solid #fff; box-shadow: 0 0 12px #fff; }
+  .col.gomma { background: repeating-linear-gradient(45deg, #333 0 4px, #555 4px 8px); color: #fff; }
+  button, select {
+    font-family: inherit; font-weight: bold; font-size: 13px; letter-spacing: 1px;
+    background: #2b1b5a; color: #fff; border: 2px solid #05d9e8; border-bottom-width: 4px;
+    border-radius: 4px; padding: 6px 10px; cursor: pointer; margin: 3px 2px;
+  }
+  button:hover { background: #05d9e8; color: #000; }
+  button.attivo { background: #ffe74c; color: #000; border-color: #ffe74c; }
+  .fila { margin-top: 10px; }
+  #anteprime { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; }
+  #anteprime canvas { image-rendering: pixelated; background: var(--sfondo, #0b0420); border: 2px solid #5a5a8a; }
+  textarea { width: 100%; min-width: 300px; height: 230px; background: #000; color: #3ddc97; border: 2px solid #3ddc97; font-family: inherit; font-size: 13px; padding: 8px; }
+  .aiuto { color: #a8a8d0; font-size: 12px; line-height: 1.6; margin-top: 8px; }
+  #avviso { color: #3ddc97; height: 16px; font-size: 13px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>✎ EDITOR SPRITE</h1>
+  <a class="torna" href="../index.html">◂ torna alla sala giochi</a>
+</header>
+<main>
+  <div class="pannello">
+    <h2>TELA</h2>
+    <div id="tela"></div>
+    <div class="fila">
+      <select id="dimensione">
+        <option value="8">8 × 8</option>
+        <option value="12">12 × 12</option>
+        <option value="16" selected>16 × 16</option>
+        <option value="24">24 × 24</option>
+        <option value="32">32 × 32</option>
+      </select>
+      <button id="btnPenna" class="attivo">✎ PENNA</button>
+      <button id="btnSecchio">▣ SECCHIO</button>
+    </div>
+    <div class="fila">
+      <button id="btnSpecchio">⇋ SPECCHIO</button>
+      <button id="btnCapovolgi">⇅ CAPOVOLGI</button>
+      <button id="btnAnnulla">↶ ANNULLA</button>
+      <button id="btnPulisci">✖ PULISCI</button>
+    </div>
+    <div class="aiuto">Clic sinistro = disegna · clic destro = cancella · trascina per colorare più pixel</div>
+  </div>
+
+  <div class="pannello">
+    <h2>COLORI</h2>
+    <select id="palette"></select>
+    <div id="colori" style="margin-top:10px"></div>
+    <h2 style="margin-top:16px">ANTEPRIMA</h2>
+    <div id="anteprime"></div>
+  </div>
+
+  <div class="pannello" style="flex:1; min-width:320px">
+    <h2>CODICE DELLO SPRITE</h2>
+    <input id="nome" value="EROE" style="font-family:inherit;background:#000;color:#ffe74c;border:2px solid #ffe74c;padding:4px 8px;margin-bottom:8px;width:180px" title="Nome dello sprite">
+    <textarea id="codice" spellcheck="false"></textarea>
+    <div class="fila">
+      <button id="btnCopia">⧉ COPIA CODICE</button>
+      <button id="btnCarica">⇪ CARICA DAL TESTO</button>
+      <span id="avviso"></span>
+    </div>
+    <div class="aiuto">
+      Premi <b>COPIA CODICE</b> e incollalo nella chat con Claude ("usa questo sprite per il nemico").<br>
+      Puoi anche incollare qui il codice di uno sprite esistente e premere <b>CARICA DAL TESTO</b> per modificarlo.<br>
+      Ogni carattere è un colore della palette (0-9, a-f); il punto <b>.</b> è trasparente.
+    </div>
+  </div>
+</main>
+
+<script src="../engine/retro.js"></script>
+<script>
+  const $ = id => document.getElementById(id);
+  const HEX = '0123456789abcdef';
+  let N = 16, griglia = [], colore = '3', strumento = 'penna', storia = [];
+  let palNome = 'neon80';
+
+  // --- palette ---
+  Object.keys(R.PALETTES).forEach(n => {
+    const o = document.createElement('option'); o.value = n; o.textContent = n; $('palette').appendChild(o);
+  });
+  $('palette').onchange = () => { palNome = $('palette').value; disegnaColori(); aggiorna(); };
+
+  function disegnaColori() {
+    const box = $('colori'); box.innerHTML = '';
+    const g = document.createElement('div');
+    g.className = 'col gomma' + (colore === '.' ? ' sel' : ''); g.textContent = '.'; g.title = 'Gomma (trasparente)';
+    g.onclick = () => { colore = '.'; disegnaColori(); };
+    box.appendChild(g);
+    R.PALETTES[palNome].forEach((c, i) => {
+      const d = document.createElement('div');
+      d.className = 'col' + (colore === HEX[i] ? ' sel' : '');
+      d.style.background = c; d.textContent = HEX[i];
+      d.style.color = i === 0 || i === 15 || i === 11 ? '#fff' : '#000';
+      d.onclick = () => { colore = HEX[i]; disegnaColori(); };
+      box.appendChild(d);
+    });
+  }
+
+  // --- tela ---
+  function nuovaGriglia(n) { N = n; griglia = Array.from({ length: N }, () => Array(N).fill('.')); }
+  function costruisciTela() {
+    const t = $('tela');
+    const lato = Math.floor(Math.min(480, innerWidth - 80) / N);
+    t.style.gridTemplateColumns = `repeat(${N}, ${lato}px)`;
+    t.innerHTML = '';
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      const d = document.createElement('div');
+      d.style.height = lato + 'px'; d.dataset.x = x; d.dataset.y = y;
+      t.appendChild(d);
+    }
+    aggiorna();
+  }
+  function aggiorna() {
+    const pal = R.PALETTES[palNome];
+    const celle = $('tela').children;
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      const ch = griglia[y][x], d = celle[y * N + x];
+      if (ch === '.') { d.className = 'vuoto'; d.style.backgroundColor = ''; }
+      else { d.className = ''; d.style.backgroundColor = pal[parseInt(ch, 16)]; }
+    }
+    anteprime(); scriviCodice();
+  }
+  function anteprime() {
+    const box = $('anteprime'); box.innerHTML = '';
+    const pal = R.PALETTES[palNome];
+    box.style.setProperty('--sfondo', pal[0]);
+    [1, 2, 4].forEach(s => {
+      const c = document.createElement('canvas'); c.width = N; c.height = N;
+      c.style.width = N * s + 'px'; c.style.height = N * s + 'px';
+      const g = c.getContext('2d');
+      for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+        const ch = griglia[y][x];
+        if (ch !== '.') { g.fillStyle = pal[parseInt(ch, 16)]; g.fillRect(x, y, 1, 1); }
+      }
+      box.appendChild(c);
+    });
+  }
+  function scriviCodice() {
+    const nome = ($('nome').value || 'SPRITE').toUpperCase().replace(/[^A-Z0-9_]/g, '_');
+    $('codice').value = `// palette: '${palNome}'\nconst ${nome} = [\n` + griglia.map(r => `  '${r.join('')}',`).join('\n') + '\n];';
+  }
+  $('nome').oninput = scriviCodice;
+
+  function salvaStoria() { storia.push(griglia.map(r => r.slice())); if (storia.length > 50) storia.shift(); }
+  function secchio(x, y, nuovo) {
+    const vecchio = griglia[y][x]; if (vecchio === nuovo) return;
+    const pila = [[x, y]];
+    while (pila.length) {
+      const [a, b] = pila.pop();
+      if (a < 0 || b < 0 || a >= N || b >= N || griglia[b][a] !== vecchio) continue;
+      griglia[b][a] = nuovo;
+      pila.push([a + 1, b], [a - 1, b], [a, b + 1], [a, b - 1]);
+    }
+  }
+
+  let premuto = false, cancella = false;
+  const tela = $('tela');
+  tela.addEventListener('contextmenu', e => e.preventDefault());
+  tela.addEventListener('pointerdown', e => {
+    const d = e.target; if (d.dataset.x === undefined) return;
+    salvaStoria();
+    cancella = e.button === 2;
+    const x = +d.dataset.x, y = +d.dataset.y;
+    if (strumento === 'secchio') { secchio(x, y, cancella ? '.' : colore); aggiorna(); return; }
+    premuto = true; dipingi(d);
+  });
+  tela.addEventListener('pointerover', e => { if (premuto) dipingi(e.target); });
+  addEventListener('pointerup', () => premuto = false);
+  function dipingi(d) {
+    if (d.dataset.x === undefined) return;
+    griglia[+d.dataset.y][+d.dataset.x] = cancella ? '.' : colore;
+    aggiorna();
+  }
+
+  // --- pulsanti ---
+  function scegliStrumento(s) {
+    strumento = s;
+    $('btnPenna').classList.toggle('attivo', s === 'penna');
+    $('btnSecchio').classList.toggle('attivo', s === 'secchio');
+  }
+  $('btnPenna').onclick = () => scegliStrumento('penna');
+  $('btnSecchio').onclick = () => scegliStrumento('secchio');
+  $('btnSpecchio').onclick = () => { salvaStoria(); griglia.forEach(r => r.reverse()); aggiorna(); };
+  $('btnCapovolgi').onclick = () => { salvaStoria(); griglia.reverse(); aggiorna(); };
+  $('btnAnnulla').onclick = () => { if (storia.length) { griglia = storia.pop(); N = griglia.length; costruisciTela(); } };
+  $('btnPulisci').onclick = () => { salvaStoria(); nuovaGriglia(N); aggiorna(); };
+  $('dimensione').onchange = () => { salvaStoria(); nuovaGriglia(+$('dimensione').value); costruisciTela(); };
+
+  $('btnCopia').onclick = () => {
+    const t = $('codice'); t.select();
+    (navigator.clipboard ? navigator.clipboard.writeText(t.value) : Promise.reject()).catch(() => document.execCommand('copy'));
+    avviso('Copiato! Ora incollalo nella chat ✓');
+  };
+  $('btnCarica').onclick = () => {
+    const righe = [...$('codice').value.matchAll(/'([0-9a-fA-F.]+)'/g)].map(m => m[1].toLowerCase());
+    if (!righe.length) { avviso('Non trovo righe tra apici...'); return; }
+    salvaStoria();
+    const n = Math.max(righe.length, ...righe.map(r => r.length));
+    nuovaGriglia(n);
+    righe.forEach((r, y) => [...r].forEach((ch, x) => griglia[y][x] = ch));
+    const nm = /const\s+(\w+)/.exec($('codice').value); if (nm) $('nome').value = nm[1];
+    const pm = /palette:\s*'(\w+)'/.exec($('codice').value);
+    if (pm && R.PALETTES[pm[1]]) { palNome = pm[1]; $('palette').value = palNome; disegnaColori(); }
+    costruisciTela(); avviso('Sprite caricato ✓');
+  };
+  function avviso(t) { $('avviso').textContent = t; setTimeout(() => $('avviso').textContent = '', 2500); }
+
+  // --- avvio con un esempio: un piccolo robot ---
+  nuovaGriglia(16);
+  const esempio = [
+    '.......22.......', '.......44.......', '....dddddddd....', '...dccccccccd...',
+    '...dc66cc66cd...', '...dc6fcc6fcd...', '...dccccccccd...', '...dcc9999ccd...',
+    '....dddddddd....', '..77dddddddd77..', '..7.d5d55d5d.7..', '..7.dddddddd.7..',
+    '....dddddddd....', '.....dd..dd.....', '....333..333....', '................',
+  ];
+  esempio.forEach((r, y) => [...r].forEach((ch, x) => griglia[y][x] = ch));
+  disegnaColori(); costruisciTela();
+  addEventListener('resize', costruisciTela);
+</script>
+</body>
+</html>

@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>LAB SUONI — Retro Arcade Lab</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; color: #fff;
+    background: radial-gradient(circle at 80% 0%, #0d3b3a, #0b0420 60%);
+    font-family: "Courier New", Consolas, monospace;
+  }
+  header { display: flex; align-items: center; gap: 18px; padding: 16px 24px; }
+  h1 { margin: 0; font-size: 28px; letter-spacing: 4px; color: #3ddc97; text-shadow: 3px 3px 0 #2b1b5a, 0 0 16px #3ddc97; }
+  a.torna { color: #05d9e8; text-decoration: none; }
+  main { padding: 0 24px 40px; max-width: 1000px; }
+  .pannello { background: rgba(11,4,32,.85); border: 3px solid #3ddc97; border-radius: 6px; padding: 16px; margin-bottom: 22px; box-shadow: 0 0 18px rgba(61,220,151,.35); }
+  .pannello h2 { margin: 0 0 12px; font-size: 14px; letter-spacing: 3px; color: #ffe74c; }
+  .tasti { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; }
+  button {
+    font-family: inherit; font-weight: bold; font-size: 15px; letter-spacing: 2px;
+    color: #000; border: 3px solid #000; border-bottom-width: 7px; border-radius: 8px;
+    padding: 16px 8px; cursor: pointer; transition: transform .05s;
+  }
+  button:active, button.bum { transform: translateY(3px); border-bottom-width: 4px; filter: brightness(1.3); }
+  button small { display: block; font-size: 11px; letter-spacing: 0; margin-top: 4px; opacity: .75; font-weight: normal; }
+  input, select {
+    font-family: inherit; font-size: 15px; background: #000; color: #ffe74c;
+    border: 2px solid #ffe74c; padding: 8px; border-radius: 4px;
+  }
+  #melodia { width: 100%; }
+  .fila { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
+  .esempi button { padding: 8px 10px; font-size: 12px; background: #2b1b5a; color: #fff; border-color: #9b5de5; }
+  .aiuto { color: #a8a8d0; font-size: 13px; line-height: 1.6; margin-top: 10px; }
+  code { color: #3ddc97; }
+  .piano { display: flex; gap: 4px; margin-top: 12px; flex-wrap: wrap; }
+  .piano button { width: 46px; padding: 30px 0 8px; font-size: 12px; background: #fff; }
+  .piano button.nero { background: #222; color: #fff; }
+</style>
+</head>
+<body>
+<header>
+  <h1>♪ LAB SUONI</h1>
+  <a class="torna" href="../index.html">◂ torna alla sala giochi</a>
+</header>
+<main>
+  <div class="pannello">
+    <h2>EFFETTI SONORI — clicca o usa i tasti 1-9</h2>
+    <div class="tasti" id="effetti"></div>
+    <div class="aiuto">Nel gioco si usano così: <code>R.sfx('coin')</code></div>
+  </div>
+
+  <div class="pannello">
+    <h2>COMPONI UN JINGLE</h2>
+    <input id="melodia" value="C5 E5 G5 C6 - G5 C6">
+    <div class="fila">
+      <label>Velocità <input id="velocita" type="number" min="1" max="30" value="8" style="width:70px"></label>
+      <label>Suono
+        <select id="onda">
+          <option value="square">quadra (anni '80)</option>
+          <option value="triangle">triangolo (morbido)</option>
+          <option value="sawtooth">dente di sega (aspro)</option>
+          <option value="sine">sinusoide (anni '90)</option>
+        </select>
+      </label>
+      <button id="suona" style="background:#ffe74c;padding:10px 18px">▶ SUONA</button>
+    </div>
+    <div class="fila esempi" id="esempi"></div>
+    <div class="piano" id="piano"></div>
+    <div class="aiuto">
+      Note: <code>C D E F G A B</code> (do re mi fa sol la si) + ottava (es. <code>C5</code>), <code>#</code> per i diesis, <code>-</code> per una pausa.<br>
+      Clicca i tasti del pianoforte per aggiungere note. Nel gioco: <code id="codice"></code>
+    </div>
+  </div>
+</main>
+
+<script src="../engine/retro.js"></script>
+<script>
+  const $ = id => document.getElementById(id);
+  const COLORI = ['#ffe74c', '#3ddc97', '#05d9e8', '#ff2a6d', '#ff9e00', '#9b5de5', '#f15bb5', '#3a6cff', '#a8a8d0'];
+  const NOMI = {
+    coin: 'moneta / bonus', jump: 'salto', shoot: 'sparo', hit: 'colpito', explode: 'esplosione',
+    powerup: 'potenziamento', select: 'menu', lose: 'hai perso', blip: 'bip corto',
+  };
+  // il primo clic "sveglia" l'audio del browser
+  document.addEventListener('pointerdown', () => {}, { once: true });
+
+  R.SFX_NAMES.forEach((n, i) => {
+    const b = document.createElement('button');
+    b.style.background = COLORI[i % COLORI.length];
+    b.innerHTML = (i + 1) + ' · ' + n.toUpperCase() + '<small>' + (NOMI[n] || '') + '</small>';
+    b.onclick = () => R.sfx(n);
+    b.id = 'sfx' + (i + 1);
+    $('effetti').appendChild(b);
+  });
+  addEventListener('keydown', e => {
+    if (document.activeElement.tagName === 'INPUT') return;
+    const b = $('sfx' + e.key);
+    if (b) { b.click(); b.classList.add('bum'); setTimeout(() => b.classList.remove('bum'), 100); }
+  });
+
+  function aggiornaCodice() {
+    $('codice').textContent = `R.tune('${$('melodia').value.trim()}', ${$('velocita').value || 8}, '${$('onda').value}')`;
+  }
+  ['melodia', 'velocita', 'onda'].forEach(id => $(id).addEventListener('input', aggiornaCodice));
+  $('suona').onclick = () => R.tune($('melodia').value, +$('velocita').value || 8, $('onda').value);
+
+  const ESEMPI = {
+    'VITTORIA': ['C5 E5 G5 C6 - G5 C6', 8],
+    'GAME OVER': ['G4 F#4 F4 E4 - - C4', 5],
+    'LIVELLO SU': ['C5 D5 E5 F5 G5 A5 B5 C6', 16],
+    'MISTERO': ['A4 C5 E5 A5 G#5 E5 C5 A4', 6],
+    'FANFARA': ['G4 G4 G4 C5 - G4 C5 E5 - C5 E5 G5', 9],
+  };
+  Object.entries(ESEMPI).forEach(([nome, [m, v]]) => {
+    const b = document.createElement('button');
+    b.textContent = nome;
+    b.onclick = () => { $('melodia').value = m; $('velocita').value = v; aggiornaCodice(); $('suona').click(); };
+    $('esempi').appendChild(b);
+  });
+
+  // pianoforte: un'ottava e mezza
+  ['C5', 'C#5', 'D5', 'D#5', 'E5', 'F5', 'F#5', 'G5', 'G#5', 'A5', 'A#5', 'B5', 'C6', '-'].forEach(n => {
+    const b = document.createElement('button');
+    b.textContent = n === '-' ? 'PAUSA' : n;
+    if (n.includes('#')) b.className = 'nero';
+    if (n === '-') b.style.width = '70px';
+    b.onclick = () => {
+      if (n !== '-') R.tone(R.noteFreq(n), 0.2, $('onda').value, 0, 0.3);
+      $('melodia').value = ($('melodia').value.trim() + ' ' + n).trim();
+      aggiornaCodice();
+    };
+    $('piano').appendChild(b);
+  });
+  aggiornaCodice();
+</script>
+</body>
+</html>
